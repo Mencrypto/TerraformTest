@@ -1,29 +1,36 @@
-ami_id="ami-09e67e426f25ce0d7"
-instance_type="t2.micro"
-tags={Name = "Public01", Enviroment = "DEV", terraform = "terraform"}
-sg_name="terraform_SSH_HTTP"
-ingress_rules=[
-            {   from_port= 22
-                to_port= 22
-                protocol= "tcp"
-                cidr_blocks = ["0.0.0.0/0"]
-            },{
-                from_port= 80
-                to_port= 80
-                protocol= "tcp"
-                cidr_blocks = ["0.0.0.0/0"]
-            },{
-                from_port= 443
-                to_port= 443
-                protocol= "tcp"
-                cidr_blocks = ["0.0.0.0/0"]
-            }
-        ]
+suscription_id="xxxxxxx"
+resource_group_name="testTerraform"
+vm_name="test"
+vm_size="Standard_B1s"
 
-egress_rules=[
-            {   from_port= 0
-                to_port= 0
-                protocol= "-1"
-                cidr_blocks = ["0.0.0.0/0"]
-            }
-        ]
+security_rules=[
+    {      
+        name                       = "SSH"
+        priority                   = 1001
+        direction                  = "Inbound"
+        access                     = "Allow"
+        protocol                   = "Tcp"
+        source_port_range          = "*"
+        destination_port_range     = "22"
+        source_address_prefix      = "*"
+        destination_address_prefix = "*"
+    },
+        {      
+        name                       = "HTTPS"
+        priority                   = 1002
+        direction                  = "Inbound"
+        access                     = "Allow"
+        protocol                   = "Tcp"
+        source_port_range          = "*"
+        destination_port_range     = "443"
+        source_address_prefix      = "*"
+        destination_address_prefix = "*"
+    }
+]
+
+source_image_reference = {
+    publisher = "RedHat"
+    offer     = "RHEL"
+    sku       = "96-gen2"
+    version   = "latest"
+}

@@ -1,68 +1,102 @@
-provider "aws" {
-    region = "us-east-1"
+# Crea un resource group
+resource "azurerm_resource_group" "rg" {
+  location = var.resource_group_location
+  name     = var.resource_group_name
 }
 
-variable "ami_id" {
-    type= string
-    default = "ami-0dc2d3e4c0f9ebd18"
+# Crea VNet
+resource "azurerm_virtual_network" "tf_network" {
+  name                = "myVnet"
+  address_space       = var.address_space
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
 }
 
-variable "instance_type" {
-    type= string
+# Crea subnet
+resource "azurerm_subnet" "tf_subnet" {
+  name                 = "mySubnet"
+  resource_group_name  = azurerm_resource_group.rg.name
+  virtual_network_name = azurerm_virtual_network.tf_network.name
+  address_prefixes     = var.address_prefixes
 }
 
-variable "tags" {
-    type= map
+# Crea IP pública
+resource "azurerm_public_ip" "tf_public_ip" {
+  name                = "myPublicIP"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  allocation_method   = "Static"
 }
 
-variable "sg_name"{
-    type= string
+# Crea Network Security Group
+resource "azurerm_network_security_group" "tf_nsg" {
+  name                = "myNetworkSecurityGroup"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  dynamic "security_rule"{
+    for_each = var.security_rules
+    content {
+        name                       = security_rule.value.name
+        priority                   = security_rule.value.priority
+        direction                  = security_rule.value.direction
+        access                     = security_rule.value.access
+        protocol                   = security_rule.value.protocol
+        source_port_range          = security_rule.value.source_port_range
+        destination_port_range     = security_rule.value.destination_port_range
+        source_address_prefix      = security_rule.value.source_address_prefix
+        destination_address_prefix = security_rule.value.destination_address_prefix
+      }
+  }
 }
 
-variable "ingress_rules"{
-    type= list
+# Crea network interface
+resource "azurerm_network_interface" "tf_nic" {
+  name                = "myNIC"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+
+  ip_configuration {
+    name                          = "my_nic_configuration"
+    subnet_id                     = azurerm_subnet.tf_subnet.id
+    private_ip_address_allocation = "Dynamic"
+    public_ip_address_id          = azurerm_public_ip.tf_public_ip.id
+  }
 }
 
-variable "egress_rules"{
-    type= list
+# Enlaza el security group al network interface
+resource "azurerm_network_interface_security_group_association" "link_nsg_nic" {
+  network_interface_id      = azurerm_network_interface.tf_nic.id
+  network_security_group_id = azurerm_network_security_group.tf_nsg.id
 }
 
-resource "aws_security_group" "terraform_SSH_HTTP"{
-    name = var.sg_name
-    dynamic "ingress"{
-        for_each = var.ingress_rules
-        content {
-            from_port= ingress.value.from_port
-            to_port= ingress.value.to_port
-            protocol= ingress.value.protocol
-            cidr_blocks= ingress.value.cidr_blocks
-        }
-    }
-    dynamic "egress"{
-        for_each = var.egress_rules
-        content {
-            from_port= egress.value.from_port
-            to_port= egress.value.to_port
-            protocol= egress.value.protocol
-            cidr_blocks= egress.value.cidr_blocks
-        }
-    }
-}
+# Crea la virtual machine
+resource "azurerm_linux_virtual_machine" "tf_vm" {
+  name                  = var.vm_name
+  location              = azurerm_resource_group.rg.location
+  resource_group_name   = azurerm_resource_group.rg.name
+  network_interface_ids = [azurerm_network_interface.tf_nic.id]
+  size                  = var.vm_size
 
-resource "aws_instance" "testIntance" {
-    #The ami is a last free tier and can be obtanied when you launch a new VM
-    ami = var.ami_id
-    associate_public_ip_address = true
-    instance_type = var.instance_type
-    ##The Key Should be generate previously in the aws account
-    key_name = "terraform_key"
-    security_groups = [aws_security_group.terraform_SSH_HTTP.name]
-    tags = var.tags
-    #Use a provisioner to install docker and run a nginx container
-    user_data = file("userdata.yaml")
-}
+ # Tipo de disco
+  os_disk {
+    name                 = "OsDisk"
+    caching              = "ReadWrite"
+    storage_account_type = var.storage_account_type
+  }
 
-#Show the public IP to connect to the instance
-output "instance_ip" {
-  value = aws_instance.testIntance.public_ip
+ # Imagen de la máquina
+  source_image_reference {
+        publisher = var.source_image_reference.publisher
+        offer     = var.source_image_reference.offer
+        sku       = var.source_image_reference.sku
+        version   = var.source_image_reference.version
+  }
+
+  admin_username = var.vm_username
+
+  admin_ssh_key {
+    username   = var.vm_username
+    public_key = file("~/.ssh/id_rsa.pub")
+  }
+
 }
